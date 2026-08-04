@@ -1,8 +1,8 @@
 from fastapi import APIRouter, status, HTTPException
 from schemas.books import SBook, SBookAdd
 from database import SessionDep
-from sqlalchemy import select, delete
-from models.books import BooksModel
+from repository.books import BookRepository
+
 
 
 router = APIRouter(
@@ -13,25 +13,18 @@ router = APIRouter(
 @router.post("", response_model=SBook, status_code=status.HTTP_201_CREATED)
 async def add_book(session: SessionDep,
                    book: SBookAdd):
-    new_book = BooksModel(**book.model_dump())
-    session.add(new_book)
-    await session.commit()
-    await session.refresh(new_book)
+    new_book = await BookRepository.add_one(book, session)
     return new_book
 
 @router.get("", status_code=status.HTTP_200_OK)
 async def get_books(session: SessionDep):
-    query = select(BooksModel)
-    result = await session.execute(query)
-    return result.scalars().all()
+    res = await BookRepository.find_all(session)
+    return res
 
 @router.get("/{id}", response_model=SBook,status_code=status.HTTP_200_OK)
 async def get_book(id: int,
                    session: SessionDep):
-    query = select(BooksModel).where(BooksModel.id == id)
-    res = await session.execute(query)
-    book = res.scalars().first()
-
+    book = await BookRepository.find_id(id, session)
     if not book:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -43,32 +36,28 @@ async def get_book(id: int,
 async def update_book(id: int,
                       book_data: SBookAdd,
                       session: SessionDep):
-    query = select(BooksModel).where(BooksModel.id == id)
-    res = await session.execute(query)
-    book = res.scalars().first()
+
+    book = await BookRepository.update_book(id, book_data, session)
 
     if not book:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Книга не найдена"
         )
-    for key, value in book_data.model_dump().items():
-        setattr(book, key, value)
 
-    await session.commit()
-    await session.refresh(book)
     return book
 
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_book(id: int, session: SessionDep):
-    query = delete(BooksModel).where(BooksModel.id == id)
-    res = await session.execute(query)
-    if res.rowcount == 0:
+    deleted_count = await BookRepository.delete_book(id, session)
+
+    if deleted_count == 0:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Книга не найдена"
         )
-    await session.commit()
+
+    return None
 
 
 
